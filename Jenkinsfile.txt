@@ -1,0 +1,148 @@
+
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        skipDefaultCheckout(true)
+    }
+
+    environment {
+        PROJECT_DIR = 'C:\\Users\\VICTOR\\Desktop\\01_ESTUDIOS\\CERTUS\\DataOps\\SESION 02\\Parcial'
+
+        PYTHON_EXE = 'C:\\Users\\VICTOR\\Desktop\\01_ESTUDIOS\\CERTUS\\DataOps\\SESION 02\\Parcial\\venv\\Scripts\\python.exe'
+
+        MYSQL_HOST = '127.0.0.1'
+        MYSQL_PORT = '3306'
+
+        PYTHONUNBUFFERED = '1'
+    }
+
+    stages {
+
+        stage('1 - EXTRACT') {
+            steps {
+                dir(env.PROJECT_DIR) {
+
+                    echo '===== EXTRACT ====='
+
+                    bat '''
+                        "%PYTHON_EXE%" -u src\\extract.py
+                    '''
+                }
+            }
+        }
+
+        stage('2 - TRANSFORM') {
+            steps {
+                dir(env.PROJECT_DIR) {
+
+                    echo '===== TRANSFORM ====='
+
+                    bat '''
+                        "%PYTHON_EXE%" -u src\\transform.py
+                    '''
+                }
+            }
+        }
+
+        stage('3 - LOAD') {
+            steps {
+                dir(env.PROJECT_DIR) {
+
+                    echo '===== LOAD ====='
+
+                    withCredentials([
+                        usernamePassword(
+                            credentialsId: 'mysql-retail-db',
+                            usernameVariable: 'MYSQL_USER',
+                            passwordVariable: 'MYSQL_PASSWORD'
+                        )
+                    ]) {
+
+                        bat '''
+                            "%PYTHON_EXE%" -u src\\load.py
+                        '''
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+
+        success {
+            echo 'ETL COMPLETADO EXITOSAMENTE'
+
+            emailext(
+                to: 'victorquisperr@gmail.com',
+                subject: "ETL EXITOSO - ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+                mimeType: 'text/html',
+                body: """
+                    <h2>Pipeline ETL ejecutado correctamente</h2>
+
+                    <p>El proceso ETL finalizo exitosamente.</p>
+
+                    <hr>
+
+                    <p><b>Proyecto:</b> ${env.JOB_NAME}</p>
+                    <p><b>Build:</b> ${env.BUILD_NUMBER}</p>
+                    <p><b>Resultado:</b> SUCCESS</p>
+
+                    <ul>
+                        <li>EXTRACT: Finalizado correctamente</li>
+                        <li>TRANSFORM: Finalizado correctamente</li>
+                        <li>LOAD: Finalizado correctamente</li>
+                    </ul>
+
+                    <p>La carga de datos ETL ha finalizado.</p>
+
+                    <p>
+                        <a href="${env.BUILD_URL}">
+                            Ver ejecucion en Jenkins
+                        </a>
+                    </p>
+
+                    <hr>
+
+                    <p>Notificacion automatica generada por Jenkins.</p>
+                """
+            )
+        }
+
+        failure {
+            echo 'ERROR EN EL PIPELINE ETL'
+
+            emailext(
+                to: 'victorquisperr@gmail.com',
+                subject: "ERROR ETL - ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+                mimeType: 'text/html',
+                body: """
+                    <h2>Error durante la ejecucion del pipeline ETL</h2>
+
+                    <p>El proceso ETL no pudo finalizar correctamente.</p>
+
+                    <hr>
+
+                    <p><b>Proyecto:</b> ${env.JOB_NAME}</p>
+                    <p><b>Build:</b> ${env.BUILD_NUMBER}</p>
+                    <p><b>Resultado:</b> FAILURE</p>
+
+                    <p>Es necesario revisar la ejecucion del pipeline.</p>
+
+                    <p>
+                        <a href="${env.BUILD_URL}">
+                            Revisar Console Output en Jenkins
+                        </a>
+                    </p>
+
+                    <hr>
+
+                    <p>Notificacion automatica generada por Jenkins.</p>
+                """
+            )
+        }
+    }
+}
+
